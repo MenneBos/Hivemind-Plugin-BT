@@ -1,0 +1,93 @@
+# ========================================
+# Wireless GO Monitor + Snapserver
+# Docker Compose Configuration
+# ========================================
+#
+# Location: ~/ovos-docker-compose/docker-compose.yml
+# Config:   ~/ovos-docker-compose/.env
+#
+# This orchestrates two services:
+# 1. wirelessgo_monitor: Detects Wireless GO dual-channel audio and routes to virtual sinks
+# 2. snapserver: Aggregates virtual sinks into streams and broadcasts to RPi clients
+#
+# Configuration is centralized in .env file and shared between both services
+
+version: '3.8'
+
+services:
+  wirelessgo_monitor:
+    image: wirelessgo_monitor_img
+    container_name: wirelessgo_monitor
+    
+    # Run as user 1000 to match PulseAudio socket owner
+    user: "1000:1000"
+    
+    # Network: host mode required for direct PulseAudio access
+    network_mode: host
+    
+    # Environment variables from central .env file
+    env_file:
+      - .env
+    
+    # Additional environment variables
+    environment:
+      - HOME=/home/user
+      - PULSE_SERVER=unix:/run/pulse/native
+      - UID=${UID:-1000}
+    
+    # Volume mounts for PulseAudio socket and configuration
+    volumes:
+      # PulseAudio socket (must NOT be read-only - needs read/write)
+      - /run/user/${UID:-1000}/pulse:/run/pulse
+      
+      # PulseAudio config (read-only is ok)
+      - ~/.config/pulse:/home/user/.config/pulse:ro
+      
+      # Sound device access (must NOT be read-only)
+      - /dev/snd:/dev/snd
+    
+    # Standard settings
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+  snapserver:
+    image: snapserver_img
+    container_name: snapserver
+    
+    # Run as user 1000 to match PulseAudio socket owner
+    user: "1000:1000"
+    
+    # Network: host mode required for PulseAudio and client connectivity
+    network_mode: host
+    
+    # Environment variables from central .env file
+    env_file:
+      - .env
+    
+    # Additional environment variables
+    environment:
+      - PULSE_SERVER=unix:/run/pulse/native
+      - UID=${UID:-1000}
+    
+    # Volume mounts
+    volumes:
+      # PulseAudio socket (must NOT be read-only - needs read/write)
+      - /run/user/${UID:-1000}/pulse:/run/pulse
+      
+      # PulseAudio config (read-only is ok)
+      - ~/.config/pulse:/home/user/.config/pulse:ro
+      
+      # Sound device access (must NOT be read-only)
+      - /dev/snd:/dev/snd
+    
+    # Snapcast ports (exposed for client connectivity)
+    ports:
+      - "1704:1704/tcp"    # Snapserver control/protocol port
+      - "1705:1705/tcp"    # Snapserver stream port (PCM)
+      - "1706:1706/tcp"    # Snapserver stream port (FLAC)
+    
+    # Standard settings
+    stdin_open: true
+    tty: true
+    restart: unless-stopped

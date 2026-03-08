@@ -1,0 +1,112 @@
+---
+x-podman: &podman
+  userns_mode: keep-id
+  security_opt:
+    - "label=disable"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    mode: non-blocking
+    max-buffer-size: 4m
+    max-size: "200m"
+    max-file: "1"
+
+x-common-environment: &common-environment
+  TZ: ${TZ:-Europe/Amsterdam}
+  OVOS_USER: ${OVOS_USER:-ovos}
+  HOMEY_API_KEY: ${HOMEY_API_KEY:-changeme}
+  HIVE_MQTT_URL: ${HIVE_MQTT_URL:-mqtt://broker.example.com}
+  HIVE_MQTT_USERNAME: ${HIVE_MQTT_USERNAME:-username}
+  HIVE_MQTT_PASSWORD: ${HIVE_MQTT_PASSWORD:-password}
+
+
+x-skill-resource-limits: &skill-resource-limits
+  deploy:
+    resources:
+      limits:
+        memory: 256M
+      reservations:
+        memory: 64M
+
+x-skill-base: &skill-base
+  <<: [*podman, *skill-resource-limits]
+  restart: unless-stopped
+  logging: *default-logging
+  pull_policy: ${PULL_POLICY:-always}
+  environment:
+    <<: *common-environment
+  network_mode: host
+  volumes:
+    - /home/ovos/.config/mycroft:/home/ovos/.config/mycroft
+    - ${TMP_FOLDER}:/tmp/mycroft
+  depends_on:
+    ovos_core:
+      condition: service_started
+
+volumes:
+  ovos_nltk:
+  n8n_data:
+
+services:
+
+  ####################
+  # HomeyFLowTrigger
+  ####################
+  HomeyFlowTrigger:
+    <<: *skill-base
+    build:
+      context: /home/ovos/ovos-skill-HomeyFlowTrigger
+    image: ovos-skill-homeyflowtrigger
+    container_name: homeyflowtrigger
+    working_dir: /home/ovos/ovos-skill-HomeyFlowTrigger
+    volumes:
+      - /home/ovos/.config/ovos_skill_homeyflowtrigger:/home/ovos/ovos-skill-HomeyFlowTrigger/.config/ovos_skill_homeyflowtrigger
+      - /home/ovos/ovos/config:/home/ovos/ovos-skill-HomeyFlowTrigger/.config/mycroft
+      - /home/ovos/ovos-skill-HomeyFlowTrigger/locale/nl-nl/intents:/home/ovos/ovos-skill-HomeyFlowTrigger/locale/nl-nl/intents
+      - /home/ovos/ovos-skill-HomeyFlowTrigger/nodejs:/home/ovos/ovos-skill-HomeyFlowTrigger/nodejs
+      # volume for docker to restart container for padatious traning
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - 989
+    environment:
+      <<: *common-environment
+
+  ####################
+  # HomeyZoneTrigger
+  ####################
+  HomeyZoneTrigger:
+    <<: *skill-base
+    build:
+      context: /home/ovos/ovos-skill-HomeyZoneTrigger
+    image: ovos-skill-homeyzonetrigger
+    container_name: homeyzonetrigger
+    working_dir: /home/ovos/ovos-skill-HomeyZoneTrigger
+    volumes:
+      - /home/ovos/.config/ovos_skill_homeyzonetrigger:/home/ovos/.config/ovos_skill_homeyzonetrigger
+      - /home/ovos/ovos/config:/home/ovos/.config/mycroft
+      - /home/ovos/ovos-skill-HomeyZoneTrigger/nodejs:/home/ovos/ovos-skill-HomeyZoneTrigger/nodejs
+    environment:
+      <<: *common-environment
+
+  ####################
+  # n8n (automation) - host only
+  ####################
+
+  n8n:
+    container_name: n8n
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    logging: *default-logging
+    #network_mode: host
+    user: root #"${OVOS_USER}"        # start container als ovos
+    environment:
+      <<: *common-environment
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+    ports:
+      - "5677:5678"
+    volumes:
+      - /home/ovos/n8n_data:/home/ovos/.n8n
