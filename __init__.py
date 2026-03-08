@@ -134,7 +134,7 @@ class AtomBTPlugin(PHALPlugin):
                 while True:
                     try:
                         data = self.client_sock.recv(AUDIO_CHUNK)
-                    except socket.timeout:
+                    except TimeoutError:
                         continue
 
                     if not data:

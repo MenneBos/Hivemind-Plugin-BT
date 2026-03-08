@@ -1,5 +1,6 @@
 backlog.md
 *.sh
+!OVOSKlant/**/*.sh
 *.crt
 *.key
 *.srl

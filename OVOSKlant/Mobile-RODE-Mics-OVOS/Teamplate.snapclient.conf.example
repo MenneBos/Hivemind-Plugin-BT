@@ -1,0 +1,26 @@
+# ===============================================
+# Snapclient Configuration
+# ===============================================
+# Copy this file to ~/.config/snapclient.conf
+# on the Raspberry Pi
+#
+# Then run: ./7.build-snapclient.sh
+#
+# ===============================================
+
+# IP address of the Snapserver host
+# Example: 192.168.1.100 (your main server)
+SNAP_SERVER_IP=192.168.1.100
+
+# Stream name to connect to
+# Must match a stream defined in Snapserver
+# Examples: woonkamer, keuken, slaapkamer
+SNAP_STREAM=woonkamer
+
+# Buffer size in milliseconds
+# Recommended values:
+#   - 50ms   = very low latency, requires stable network
+#   - 100ms  = low latency (RECOMMENDED for most setups)
+#   - 200ms  = balanced, more stable on WiFi
+#   - 500ms  = high latency, very stable
+BUFFER_MS=100
