@@ -4,11 +4,11 @@
  * Gedrag:
  * - Bij opstart: automatisch tracking mode (herhaalt elke TRACKING_INTERVAL ms)
  * - Boot button (GPIO 0): start learning mode
- *     → 10 WiFi scans + 10 BLE scans, gecombineerd per sample
+ *     → 10 WiFi scans, gecombineerd per sample
  *     → Na voltooiing keert het terug naar tracking mode
  * 
  * Hardware:
- * - ESP32-S3 met WiFi en BLE
+ * - ESP32-S3 met WiFi
  * - Boot button: GPIO 0 → Learning mode
  * - Optioneel: LED op GPIO 2 voor statusweergave
  * 
@@ -21,15 +21,12 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
-#include <BLEDevice.h>
-#include <BLEScan.h>
-#include <BLEUtils.h>
 
 // ============================================================================
 // Configuration
 // ============================================================================
 
-// Server configuration0
+// Server configuration
 const char* SERVER_URL = "http://192.168.5.23:8000";  // Change to your server IP
 const char* DEVICE_NAME = "esp32s3_living_room";        // Change device name
 const char* FAMILY_NAME = "esp";                       // Change family name
@@ -44,9 +41,8 @@ const int BUTTON_LEARN = 0;   // Boot button - Learning mode
 const int LED_PIN = 2;        // Status LED (optional)
 
 // Learning configuration
-const int LEARNING_SAMPLES = 10;       // Samples per leersessie (WiFi + BLE per sample)
+const int LEARNING_SAMPLES = 10;       // Samples per leersessie (WiFi per sample)
 const int SCAN_TIME = 2;               // WiFi scan tijd in seconden
-const int BLE_SCAN_TIME = 2;           // BLE scan tijd in seconden
 const int SEND_DELAY = 1000;           // Delay tussen samples (ms)
 const unsigned long TRACKING_INTERVAL = 30000;  // Auto-tracking interval (ms)
 
@@ -55,7 +51,6 @@ const unsigned long TRACKING_INTERVAL = 30000;  // Auto-tracking interval (ms)
 // ============================================================================
 
 HTTPClient http;
-BLEScan* pBLEScan;
 unsigned long lastButtonPress = 0;
 unsigned long lastTrackingRun = 0;
 const unsigned long debounceDelay = 500;
@@ -95,20 +90,13 @@ void setup() {
   Serial.println("[WiFi] Connecting to network...");
   connectToWiFi();
   
-  // Initialize BLE
-  Serial.println("[BLE] Initializing BLE...");
-  BLEDevice::init("");
-  pBLEScan = BLEDevice::getScan();
-  pBLEScan->setActiveScan(true);
-  Serial.println("[BLE] BLE initialized");
-  
   // Print instructions
   Serial.println("");
   Serial.println("╔════════════════════════════════════════════════════════════╗");
   Serial.println("║                      Instructies                           ║");
   Serial.println("╠════════════════════════════════════════════════════════════╣");
   Serial.println("║ Boot button (GPIO 0): Learning Mode                        ║");
-  Serial.println("║   → 10 WiFi + 10 BLE samples voor kamer: " + String(ROOM_NAME));
+  Serial.printf("║   → 10 WiFi samples voor kamer: %-27s ║\n", ROOM_NAME);
   Serial.println("║                                                            ║");
   Serial.println("║ Automatisch: Tracking Mode elke 30 seconden               ║");
   Serial.println("║   → Scan + voorspelling naar server sturen                ║");
@@ -157,7 +145,7 @@ void loop() {
 // ============================================================================
 
 void runLearningMode() {
-  Serial.printf("[Leren] Kamer: %s — %d samples (WiFi + BLE per sample)\n", ROOM_NAME, LEARNING_SAMPLES);
+  Serial.printf("[Leren] Kamer: %s — %d samples (WiFi per sample)\n", ROOM_NAME, LEARNING_SAMPLES);
   Serial.println("");
 
   int successes = 0;
@@ -165,7 +153,7 @@ void runLearningMode() {
   for (int i = 1; i <= LEARNING_SAMPLES; i++) {
     Serial.printf("[Leren] Sample %d/%d\n", i, LEARNING_SAMPLES);
 
-    // Collect WiFi + BLE data
+    // Collect WiFi data
     JsonDocument data = collectSensorData();
     data["location"] = ROOM_NAME;
 
@@ -227,9 +215,6 @@ JsonDocument collectSensorData() {
   JsonObject signals = doc["signals"].to<JsonObject>();
   scanWiFiNetworks(signals);
   
-  // Scan BLE devices
-  scanBLEDevices(signals);
-  
   return doc;
 }
 
@@ -270,42 +255,6 @@ void scanWiFiNetworks(JsonObject& signals) {
   }
   
   WiFi.scanDelete();
-}
-
-// ============================================================================
-// BLE Scanning
-// ============================================================================
-
-void scanBLEDevices(JsonObject& signals) {
-  Serial.println("[BLE] Scanning BLE devices...");
-  
-  // Perform BLE scan
-  BLEScanResults* results = pBLEScan->start(BLE_SCAN_TIME, false);
-  
-  int count = results->getCount();
-  
-  if (count > 0) {
-    Serial.printf("[BLE] Found %d devices\n", count);
-    
-    for (int i = 0; i < count && i < 50; i++) {  // Limit to 50 devices
-      BLEAdvertisedDevice device = results->getDevice(i);
-      String address = device.getAddress().toString().c_str();
-      int rssi = device.getRSSI();
-      
-      // Create unique key
-      String key = "ble-" + address;
-      key.toLowerCase();
-      
-      // Add to signals
-      signals[key] = rssi;
-      
-      Serial.printf("  [%2d] %s RSSI: %d dBm\n", i + 1, address.c_str(), rssi);
-    }
-  } else {
-    Serial.println("[BLE] No devices found");
-  }
-  
-  pBLEScan->clearResults();
 }
 
 // ============================================================================
@@ -485,7 +434,7 @@ void blinkLED(int times) {
  *    
  * 4. Gebruik:
  *    - Bij opstart: automatisch tracking elke 30 seconden
- *    - Boot button indrukken: start leersessie (10 samples WiFi + BLE)
+ *    - Boot button indrukken: start leersessie (10 WiFi samples)
  *    - Monitor via Serial (115200 baud)
  *    
  * 5. Leerfase:

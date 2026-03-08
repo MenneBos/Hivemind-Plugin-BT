@@ -45,6 +45,10 @@ services:
       
       # Sound device access (must NOT be read-only)
       - /dev/snd:/dev/snd
+      
+      # Shared FIFO directory: wirelessgo_monitor writes FIFOs here,
+      # snapserver reads from them
+      - /tmp:/tmp
     
     # Standard settings
     stdin_open: true
@@ -80,6 +84,10 @@ services:
       
       # Sound device access (must NOT be read-only)
       - /dev/snd:/dev/snd
+      
+      # Shared FIFO directory: snapserver reads the FIFOs created by
+      # wirelessgo_monitor (module-pipe-sink writes to /tmp/snapfifo_*)
+      - /tmp:/tmp
     
     # Snapcast ports (exposed for client connectivity)
     ports:
